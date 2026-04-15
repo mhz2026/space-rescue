@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Space Rescue: Numbers & Letters</title>
+    
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Comic+Neue:wght@700&display=swap" rel="stylesheet">
+    
+    <style>
+        body { margin: 0; padding: 0; overflow: hidden; background-color: #1e1b4b; touch-action: none; user-select: none; -webkit-tap-highlight-color: transparent;}
+        
+        /* Physical feeling buttons */
+        .squishy-btn:active { transform: translateY(8px) scaleY(0.95) scaleX(1.02); box-shadow: 0 0px 0 rgba(0,0,0,0.4) !important; }
+
+        /* Starfield background generator */
+        .starfield {
+          background-image: 
+            radial-gradient(2px 2px at 20px 30px, #eee, rgba(0,0,0,0)),
+            radial-gradient(2px 2px at 40px 70px, #fff, rgba(0,0,0,0)),
+            radial-gradient(2px 2px at 50px 160px, #ddd, rgba(0,0,0,0)),
+            radial-gradient(2px 2px at 90px 40px, #fff, rgba(0,0,0,0)),
+            radial-gradient(2px 2px at 130px 80px, #fff, rgba(0,0,0,0)),
+            radial-gradient(2px 2px at 160px 120px, #ddd, rgba(0,0,0,0));
+          background-repeat: repeat; background-size: 200px 200px;
+          animation: starAnim 12s linear infinite;
+        }
+        .speed-fast { animation: starAnim 5s linear infinite; }
+        .speed-hyper { animation: starAnim 1.5s linear infinite; }
+
+        @keyframes starAnim { from { background-position: 0 0; } to { background-position: 0 400px; } }
+
+        .box-shadow-fever { box-shadow: inset 0 0 60px rgba(250,204,21,0.25); }
+        .text-stroke { -webkit-text-stroke: 3px black; }
+
+        @keyframes shake {
+          0%, 100% { transform: translateX(0); }
+          25% { transform: translateX(-8px) rotate(-4deg); }
+          50% { transform: translateX(8px) rotate(4deg); }
+          75% { transform: translateX(-8px) rotate(-4deg); }
+        }
+        @keyframes float-up {
+          0% { transform: translate(-50%, 0) scale(0.5); opacity: 0; }
+          20% { transform: translate(-50%, -30px) scale(1.3); opacity: 1; }
+          100% { transform: translate(-50%, -100px) scale(0.9); opacity: 0; }
+        }
+        @keyframes float-down {
+          0% { transform: translate(-50%, 0) scale(0.5); opacity: 0; }
+          20% { transform: translate(-50%, 30px) scale(1.3); opacity: 1; }
+          100% { transform: translate(-50%, 100px) scale(0.9); opacity: 0; }
+        }
+        @keyframes pop-in {
+          0% { transform: translate(-50%, -50%) scale(0); opacity: 0; }
+          20% { transform: translate(-50%, -50%) scale(1.2); opacity: 1; }
+          80% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+          100% { transform: translate(-50%, -50%) scale(1.5); opacity: 0; }
+        }
+
+        .animate-shake { animation: shake 0.4s cubic-bezier(.36,.07,.19,.97) both; }
+        .animate-float-up { animation: float-up 1.2s cubic-bezier(0.25, 0.46, 0.45, 0.94) forwards; }
+        .animate-float-down { animation: float-down 1.2s cubic-bezier(0.25, 0.46, 0.45, 0.94) forwards; }
+        .animate-pop-in { animation: pop-in 2s cubic-bezier(0.25, 0.46, 0.45, 0.94) forwards; }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useCallback, useRef } = React;
+
+        // Custom SVG Icons
+        const RocketIcon = ({ className }) => <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="m12 15-3-3a22 22 0 0 1 3.82-13.04.5.5 0 0 1 .8.04l8.34 8.34a.5.5 0 0 1 .04.8A22 22 0 0 1 12 15z"/><path d="M9 11 9 11.01"/><path d="M13 15 13 15.01"/></svg>;
+        const StarIcon = ({ className, style }) => <svg className={className} style={style} viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>;
+        const SparklesIcon = ({ className, style }) => <svg className={className} style={style} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/></svg>;
+        const VolumeIcon = ({ className }) => <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path></svg>;
+        const FlameIcon = ({ className }) => <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>;
+        const MusicIcon = ({ className }) => <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="16" r="3"></circle></svg>;
+        const MusicOffIcon = ({ className }) => <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17.3 17.3A3 3 0 1 1 15 13"></path><path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><path d="m2 2 20 20"></path></svg>;
+
+        const NUMBERS = [1, 2, 3, 4, 5, 6, 7, 9];
+        const LETTERS = ['b', 'd', 'p', 'q', 'a', 'f', 'g', 'h', 'j'];
+        const ALL_TARGETS = [...NUMBERS, ...LETTERS];
+
+        const TARGET_NAMES = {
+          1: 'One', 2: 'Two', 3: 'Three', 4: 'Four', 5: 'Five', 6: 'Six', 7: 'Seven', 9: 'Nine',
+          'b': 'b', 'd': 'd', 'p': 'p', 'q': 'q', 'a': 'a', 'f': 'f', 'g': 'g', 'h': 'h', 'j': 'j'
+        };
+
+        const PLANETS = [
+          { name: 'The Moon', emoji: '🌕', color: 'from-gray-300 to-gray-500', bg: 'bg-indigo-950' },
+          { name: 'Mars', emoji: '🔴', color: 'from-red-400 to-orange-500', bg: 'bg-red-950' },
+          { name: 'Jupiter', emoji: '🟠', color: 'from-orange-300 to-amber-600', bg: 'bg-amber-950' },
+          { name: 'Saturn', emoji: '🪐', color: 'from-yellow-200 to-yellow-500', bg: 'bg-purple-950' },
+          { name: 'Neptune', emoji: '🔵', color: 'from-blue-400 to-indigo-600', bg: 'bg-blue-950' },
+          { name: 'Planet X', emoji: '👽', color: 'from-green-400 to-emerald-600', bg: 'bg-green-950' },
+          { name: 'Venus', emoji: '🌋', color: 'from-orange-400 to-red-500', bg: 'bg-orange-950' },
+          { name: 'Uranus', emoji: '🧊', color: 'from-cyan-300 to-cyan-600', bg: 'bg-cyan-950' },
+          { name: 'Pluto', emoji: '🪨', color: 'from-stone-400 to-stone-600', bg: 'bg-stone-950' },
+          { name: 'Candy Planet', emoji: '🍭', color: 'from-pink-400 to-rose-500', bg: 'bg-pink-950' },
+          { name: 'Robot Prime', emoji: '🤖', color: 'from-zinc-400 to-gray-700', bg: 'bg-zinc-950' },
+          { name: 'Galaxy Core', emoji: '🌌', color: 'from-fuchsia-500 to-purple-700', bg: 'bg-fuchsia-950' },
+        ];
+
+        // Happy Space Melody Notes (Shifted up for mobile speakers)
+        const MELODY = [ 523.25, 659.25, 783.99, 1046.50, 783.99, 659.25, 523.25, 392.00 ];
+
+        const createWavBlob = (pcmData, sampleRate) => {
+          const numChannels = 1; const bitsPerSample = 16;
+          const byteRate = sampleRate * numChannels * (bitsPerSample / 8);
+          const blockAlign = numChannels * (bitsPerSample / 8);
+          const dataSize = pcmData.length;
+          const buffer = new ArrayBuffer(44 + dataSize);
+          const view = new DataView(buffer);
+          const writeString = (offset, string) => { for (let i = 0; i < string.length; i++) view.setUint8(offset + i, string.charCodeAt(i)); };
+          writeString(0, 'RIFF'); view.setUint32(4, 36 + dataSize, true);
+          writeString(8, 'WAVE'); writeString(12, 'fmt ');
+          view.setUint32(16, 16, true); view.setUint16(20, 1, true);
+          view.setUint16(22, numChannels, true); view.setUint32(24, sampleRate, true);
+          view.setUint32(28, byteRate, true); view.setUint16(32, blockAlign, true);
+          view.setUint16(34, bitsPerSample, true); writeString(36, 'data');
+          view.setUint32(40, dataSize, true);
+          const pcmView = new Uint8Array(buffer, 44);
+          pcmView.set(pcmData);
+          return new Blob([buffer], { type: 'audio/wav' });
+        };
+
+        function App() {
+          const [gameState, setGameState] = useState('START');
+          const [currentTarget, setCurrentTarget] = useState(null);
+          const [options, setOptions] = useState([]);
+          const [score, setScore] = useState(0);
+          const [streak, setStreak] = useState(0);
+          const [level, setLevel] = useState(0);
+          const [progress, setProgress] = useState(0);
+          const [feedback, setFeedback] = useState(null);
+          const [isSpeaking, setIsSpeaking] = useState(false);
+          const [comboMessage, setComboMessage] = useState(null);
+          const [musicEnabled, setMusicEnabled] = useState(true);
+
+          const isFeverMode = streak >= 3;
+          
+          const audioRef = useRef(null);
+          const audioCache = useRef({});
+          const audioCtxRef = useRef(null);
+          const musicGainRef = useRef(null);
+          const nextNoteTimeRef = useRef(0);
+          const currentNoteRef = useRef(0);
+          const timerIDRef = useRef(null);
+          
+          const feverRef = useRef(false);
+          useEffect(() => { feverRef.current = isFeverMode; }, [isFeverMode]);
+
+          // --- RETRO SYNTH MUSIC ENGINE ---
+          const playNote = useCallback((time, freq) => {
+            if (!audioCtxRef.current || !musicGainRef.current) return;
+            const osc = audioCtxRef.current.createOscillator();
+            const gainNode = audioCtxRef.current.createGain();
+            osc.type = 'square'; 
+            osc.frequency.value = freq;
+            osc.connect(gainNode);
+            gainNode.connect(musicGainRef.current);
+            
+            osc.start(time);
+            gainNode.gain.setValueAtTime(0, time);
+            gainNode.gain.linearRampToValueAtTime(0.15, time + 0.05);
+            gainNode.gain.linearRampToValueAtTime(0, time + 0.25);
+            osc.stop(time + 0.3);
+          }, []);
+
+          const scheduleMusic = useCallback(() => {
+            if (!audioCtxRef.current) return;
+            const scheduleAheadTime = 0.3; 
+            
+            while (nextNoteTimeRef.current < audioCtxRef.current.currentTime + scheduleAheadTime) {
+              playNote(nextNoteTimeRef.current, MELODY[currentNoteRef.current]);
+              const tempo = feverRef.current ? 200 : 130; 
+              const secondsPerBeat = 60.0 / tempo;
+              nextNoteTimeRef.current += 0.5 * secondsPerBeat; 
+              currentNoteRef.current = (currentNoteRef.current + 1) % MELODY.length;
+            }
+            timerIDRef.current = setTimeout(scheduleMusic, 100);
+          }, [playNote]);
+
+          const initMusic = () => {
+            if (!audioCtxRef.current) {
+              const AudioContext = window.AudioContext || window.webkitAudioContext;
+              if(!AudioContext) return; 
+              audioCtxRef.current = new AudioContext();
+              musicGainRef.current = audioCtxRef.current.createGain();
+              musicGainRef.current.gain.value = musicEnabled ? 0.2 : 0; 
+              musicGainRef.current.connect(audioCtxRef.current.destination);
+              nextNoteTimeRef.current = audioCtxRef.current.currentTime + 0.1;
+              scheduleMusic();
+            } 
+            if (audioCtxRef.current.state !== 'running') {
+              audioCtxRef.current.resume();
+            }
+          };
+
+          const toggleMusic = () => {
+            setMusicEnabled(prev => {
+              const next = !prev;
+              if (musicGainRef.current) musicGainRef.current.gain.value = next ? 0.2 : 0;
+              return next;
+            });
+          };
+
+          // --- VOICE ENGINE ---
+          const speak = useCallback(async (text) => {
+            if (audioRef.current) {
+              audioRef.current.pause();
+              audioRef.current.currentTime = 0;
+            }
+            setIsSpeaking(true);
+
+            if (musicGainRef.current && musicEnabled) musicGainRef.current.gain.value = 0.05;
+
+            const fallbackSpeak = () => {
+              if ('speechSynthesis' in window) {
+                window.speechSynthesis.cancel();
+                const msg = new SpeechSynthesisUtterance(text);
+                msg.rate = 0.9; msg.pitch = 1.2;
+                msg.onstart = () => setIsSpeaking(true);
+                msg.onend = () => {
+                    setIsSpeaking(false);
+                    if (musicGainRef.current && musicEnabled) musicGainRef.current.gain.value = 0.2;
+                };
+                window.speechSynthesis.speak(msg);
+              } else {
+                  setIsSpeaking(false);
+                  if (musicGainRef.current && musicEnabled) musicGainRef.current.gain.value = 0.2;
+              }
+            };
+
+            if (audioCache.current[text]) {
+              const audio = new Audio(audioCache.current[text]);
+              audioRef.current = audio;
+              audio.onended = () => {
+                  setIsSpeaking(false);
+                  if (musicGainRef.current && musicEnabled) musicGainRef.current.gain.value = 0.2;
+              };
+              audio.play().catch(() => fallbackSpeak());
+              return;
+            }
+
+            const apiKey = ""; 
+            const TTS_URL = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${apiKey}`;
+
+            const fetchTTS = async () => {
+              const delays = [1000, 2000, 4000];
+              for (let attempt = 0; attempt <= 3; attempt++) {
+                try {
+                  const response = await fetch(TTS_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                      contents: [{ parts: [{ text: `Say playfully: ${text}` }] }],
+                      generationConfig: {
+                        responseModalities: ["AUDIO"],
+                        speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: "Aoede" } } }
+                      },
+                      model: "gemini-2.5-flash-preview-tts"
+                    })
+                  });
+                  if (!response.ok) {
+                    if (response.status === 400 || attempt === 3) throw new Error("API failed");
+                    await new Promise(res => setTimeout(res, delays[attempt]));
+                    continue;
+                  }
+                  const result = await response.json();
+                  const inlineData = result.candidates?.[0]?.content?.parts?.[0]?.inlineData;
+                  if (inlineData) {
+                    const sampleRateMatch = inlineData.mimeType.match(/rate=(\d+)/);
+                    const sampleRate = sampleRateMatch ? parseInt(sampleRateMatch[1]) : 24000;
+                    const binaryString = atob(inlineData.data);
+                    const pcmData = new Uint8Array(binaryString.length);
+                    for (let i = 0; i < binaryString.length; i++) pcmData[i] = binaryString.charCodeAt(i);
+                    const wavBlob = createWavBlob(pcmData, sampleRate);
+                    const audioUrl = URL.createObjectURL(wavBlob);
+                    audioCache.current[text] = audioUrl; 
+                    const audio = new Audio(audioUrl);
+                    audioRef.current = audio;
+                    audio.onended = () => {
+                        setIsSpeaking(false);
+                        if (musicGainRef.current && musicEnabled) musicGainRef.current.gain.value = 0.2;
+                    };
+                    audio.play().catch(() => fallbackSpeak());
+                    return;
+                  } else throw new Error("No audio data");
+                } catch (err) {
+                  if (attempt === 3 || err.message === "API failed") {
+                     fallbackSpeak();
+                     break;
+                  }
+                  await new Promise(res => setTimeout(res, delays[attempt]));
+                }
+              }
+            };
+            fetchTTS();
+          }, [musicEnabled]);
+
+          const generateRound = useCallback((customPrefix = "") => {
+            const target = ALL_TARGETS[Math.floor(Math.random() * ALL_TARGETS.length)];
+            setCurrentTarget(target);
+            const newOptions = [
+              { id: 'correct', isCorrect: true, value: target },
+              { id: 'flipped', isCorrect: false, value: target }
+            ];
+            setOptions(newOptions.sort(() => Math.random() - 0.5));
+            setFeedback(null);
+            const type = typeof target === 'number' ? 'number' : 'letter';
+            speak(`${customPrefix} Find the real ${type} ${TARGET_NAMES[target]}!`);
+          }, [speak]);
+
+          const startGame = () => {
+            if ('speechSynthesis' in window) {
+              const unlock = new SpeechSynthesisUtterance('');
+              unlock.volume = 0;
+              window.speechSynthesis.speak(unlock);
+            }
+            initMusic(); 
+            setScore(0); setStreak(0); setLevel(0); setProgress(0);
+            setGameState('PLAYING');
+            generateRound();
+          };
+
+          const handleGuess = (isCorrect) => {
+            if (feedback) return;
+
+            if (isCorrect) {
+              setFeedback('correct');
+              const newStreak = streak + 1;
+              setStreak(newStreak);
+              
+              const isNowFever = newStreak >= 3;
+              const pointsEarned = isNowFever ? 2 : 1;
+              
+              setScore(s => s + pointsEarned);
+              const newProgress = progress + pointsEarned;
+              setProgress(newProgress);
+              
+              let prefix = "";
+              if (newStreak === 3) { setComboMessage("COMBO MODE!"); prefix = "Combo Mode! "; }
+              else if (newStreak === 6) { setComboMessage("UNSTOPPABLE!"); prefix = "Unstoppable! "; }
+              else if (Math.random() > 0.5) {
+                const phrases = ["Great job! ", "You got it! ", "Awesome! "];
+                prefix = phrases[Math.floor(Math.random() * phrases.length)];
+              }
+
+              setTimeout(() => setComboMessage(null), 2000);
+
+              setTimeout(() => {
+                if (newProgress >= 10) {
+                  setGameState('CELEBRATION');
+                  const nextPlanet = PLANETS[Math.min(level + 1, PLANETS.length - 1)].name;
+                  speak(`Wow! You reached ${nextPlanet}!`);
+                  setTimeout(() => {
+                    setLevel(l => Math.min(l + 1, PLANETS.length - 1));
+                    setProgress(0); setStreak(0);
+                    setGameState('PLAYING');
+                    generateRound();
+                  }, 6000);
+                } else {
+                  generateRound(prefix);
+                }
+              }, 1200);
+            } else {
+              setFeedback('wrong'); setStreak(0);
+              setProgress(p => Math.max(0, p - 3));
+              speak("Oops! That one is backwards. The rocket lost power!");
+              setTimeout(() => { setFeedback(null); }, 1500);
+            }
+          };
+
+          const currentPlanet = PLANETS[Math.min(level, PLANETS.length - 1)];
+          const nextPlanet = PLANETS[Math.min(level + 1, PLANETS.length - 1)];
+          const bgClass = gameState === 'START' ? 'bg-indigo-950' : currentPlanet.bg;
+
+          if (gameState === 'START') {
+            return (
+              <div className={`h-[100dvh] w-full ${bgClass} transition-colors duration-1000 flex flex-col items-center justify-center p-6 text-center font-['Comic_Neue',_sans-serif] overflow-hidden relative`}>
+                <div className="absolute inset-0 starfield opacity-30"></div>
+                <div className="bg-white/10 backdrop-blur-xl p-8 md:p-12 rounded-[3rem] border border-white/20 shadow-2xl max-w-md w-full flex flex-col items-center z-10">
+                  <div className="relative mb-6">
+                    <div className="absolute inset-0 bg-yellow-400/20 blur-xl rounded-full animate-pulse"></div>
+                    <RocketIcon className="w-24 h-24 text-yellow-400 relative z-10 animate-bounce drop-shadow-[0_0_15px_rgba(250,204,21,0.5)]" />
+                  </div>
+                  <h1 className="text-5xl font-black text-white mb-3 tracking-wider text-transparent bg-clip-text bg-gradient-to-br from-yellow-300 to-orange-500 drop-shadow-lg">
+                    Space Rescue!
+                  </h1>
+                  <p className="text-indigo-100 text-lg md:text-xl mb-10 font-bold leading-relaxed px-4">
+                    Listen carefully and find the real shapes!
+                  </p>
+                  <button onClick={startGame} className="w-full squishy-btn bg-gradient-to-b from-green-400 to-emerald-600 text-white text-3xl font-black py-5 px-8 rounded-3xl shadow-[0_8px_0_rgb(5,150,105)] ring-4 ring-emerald-500/30">
+                    PLAY NOW
+                  </button>
+                </div>
+              </div>
+            );
+          }
+
+          if (gameState === 'CELEBRATION') {
+            const unlockedPlanet = PLANETS[Math.min(level + 1, PLANETS.length - 1)];
+            return (
+              <div className={`h-[100dvh] w-full ${unlockedPlanet.bg} flex flex-col items-center justify-center p-4 overflow-hidden relative font-['Comic_Neue',_sans-serif]`}>
+                <div className="absolute inset-0 starfield opacity-50 speed-fast"></div>
+                <div className="text-[120px] md:text-[150px] mb-6 z-10 animate-bounce drop-shadow-2xl">{unlockedPlanet.emoji}</div>
+                <h2 className="text-5xl md:text-7xl leading-tight font-black text-white z-10 text-center mb-6 text-transparent bg-clip-text bg-gradient-to-b from-white to-gray-300 drop-shadow-lg">
+                  YOU REACHED<br/>{unlockedPlanet.name.toUpperCase()}!
+                </h2>
+                <div className="flex gap-4 mt-6 z-10">
+                  {[...Array(3)].map((_, i) => <SparklesIcon key={i} className="w-12 h-12 text-yellow-400 animate-pulse" style={{ animationDelay: `${i * 150}ms` }} />)}
+                </div>
+              </div>
+            );
+          }
+
+          return (
+            <div className={`h-[100dvh] w-full overflow-hidden ${bgClass} transition-colors duration-1000 flex flex-col font-['Comic_Neue',_sans-serif] relative`}>
+              <div className={`absolute inset-0 starfield pointer-events-none transition-all duration-1000 ${isFeverMode ? 'speed-hyper opacity-60 bg-yellow-500/10' : 'opacity-30'}`}></div>
+              {isFeverMode && <div className="absolute inset-0 pointer-events-none box-shadow-fever animate-pulse"></div>}
+              
+              <div className={`flex-shrink-0 bg-black/40 backdrop-blur-md border-b shadow-xl z-10 transition-colors duration-500 ${isFeverMode ? 'border-yellow-400/50' : 'border-white/10'}`}>
+                <header className="px-4 md:px-6 py-4 flex justify-between items-center max-w-4xl mx-auto w-full">
+                  <div className="flex items-center gap-2 md:gap-3">
+                    <div className="flex items-center gap-2 bg-white/10 py-1.5 px-3 md:px-4 rounded-2xl border border-white/20 shadow-inner">
+                      <StarIcon className="text-yellow-400 w-6 h-6 md:w-7 md:h-7 drop-shadow-md" />
+                      <span className="text-white text-xl md:text-2xl font-black">{score}</span>
+                    </div>
+                    <button onClick={toggleMusic} className="p-2 rounded-full bg-white/5 border border-white/10 hover:bg-white/20 transition-all">
+                      {musicEnabled ? <MusicIcon className="w-5 h-5 text-indigo-200" /> : <MusicOffIcon className="w-5 h-5 text-red-400" />}
+                    </button>
+                  </div>
+                  {streak > 0 && (
+                     <div className={`font-black text-xs md:text-base py-1.5 px-3 md:px-4 rounded-full flex items-center gap-1.5 transition-all duration-300 ${isFeverMode ? 'bg-yellow-400 text-red-900 animate-pulse scale-105 shadow-[0_0_20px_rgba(250,204,21,0.6)]' : 'bg-orange-400/20 text-orange-400 border border-orange-400/30'}`}>
+                       {isFeverMode ? <FlameIcon className="w-4 h-4 md:w-5 md:h-5" /> : <SparklesIcon className="w-3 h-3 md:w-4 md:h-4" />}
+                       {streak} STREAK!
+                     </div>
+                  )}
+                </header>
+                <div className="px-6 pb-5 relative max-w-4xl mx-auto w-full">
+                  <div className="flex justify-between items-end mb-2 px-1">
+                    <span className="text-2xl drop-shadow-md">{currentPlanet.emoji}</span>
+                    <span className="text-white/90 font-bold text-[10px] md:text-xs uppercase tracking-[0.2em] z-10 bg-black/30 px-3 py-1 rounded-full backdrop-blur-sm">Flying to {nextPlanet.name}</span>
+                    <span className="text-2xl opacity-50 drop-shadow-sm grayscale">{nextPlanet.emoji}</span>
+                  </div>
+                  <div className="relative w-full h-5 bg-black/60 rounded-full border border-white/20 shadow-inner">
+                    <div className={`absolute top-0 left-0 h-full rounded-full transition-all duration-700 ${isFeverMode ? 'bg-gradient-to-r from-yellow-300 to-red-500 shadow-[0_0_15px_rgba(250,204,21,0.6)]' : 'bg-gradient-to-r ' + currentPlanet.color}`} style={{ width: `${(progress / 10) * 100}%` }}>
+                      <div className={`absolute -right-4 -top-2 transform rotate-45 text-2xl drop-shadow-md ${isFeverMode ? 'animate-bounce' : ''}`}>🚀</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <main className="flex-1 flex flex-col items-center justify-evenly p-4 w-full max-w-2xl mx-auto z-10 relative">
+                {comboMessage && (
+                   <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-50 animate-pop-in pointer-events-none whitespace-nowrap">
+                     <span className="text-5xl md:text-7xl font-black text-transparent bg-clip-text bg-gradient-to-b from-yellow-300 to-red-500 drop-shadow-[0_8px_8px_rgba(0,0,0,0.8)] stroke-black text-stroke">{comboMessage}</span>
+                   </div>
+                )}
+                <div className="flex flex-col items-center justify-center pt-4">
+                  <div className="relative">
+                    {isSpeaking && <div className="absolute inset-0 bg-blue-400 rounded-full animate-ping opacity-60"></div>}
+                    <button onClick={() => speak(`Find the real ${typeof currentTarget === 'number' ? 'number' : 'letter'} ${TARGET_NAMES[currentTarget]}!`)} className={`relative squishy-btn p-6 rounded-full shadow-[0_8px_0_rgba(0,0,0,0.3)] transition-all z-10 border-4 border-white/10 ${isFeverMode ? 'bg-gradient-to-b from-yellow-400 to-orange-500' : 'bg-gradient-to-b from-blue-400 to-blue-600'} ${isSpeaking ? 'scale-105' : 'scale-100'}`}>
+                      <VolumeIcon className="w-12 h-12 text-white drop-shadow-md" />
+                    </button>
+                  </div>
+                  <p className="mt-6 text-white/60 text-sm font-black tracking-widest uppercase bg-black/20 px-4 py-1.5 rounded-full">Tap to hear</p>
+                </div>
+
+                <div className="flex flex-row justify-center gap-6 md:gap-10 w-full px-2 pb-6">
+                  {options.map((option) => {
+                    let buttonClass = "relative w-[40vmin] h-[40vmin] max-w-[220px] max-h-[220px] flex items-center justify-center rounded-[3rem] border-[6px] shadow-[0_8px_0_rgba(0,0,0,0.4)] transition-all duration-200 squishy-btn flex-shrink-0 ";
+                    if (feedback === 'correct' && option.isCorrect) buttonClass += "bg-gradient-to-b from-green-400 to-green-500 border-green-300 scale-105 z-10";
+                    else if (feedback === 'wrong' && !option.isCorrect) buttonClass += "bg-gradient-to-b from-red-400 to-red-500 border-red-300 animate-shake";
+                    else if (feedback === 'correct' && !option.isCorrect) buttonClass += "bg-white/10 opacity-40 scale-90 grayscale shadow-none translate-y-2 border-white/5";
+                    else buttonClass += isFeverMode ? "bg-black/40 border-yellow-400/50 hover:bg-black/50" : "bg-white/10 border-white/20 hover:bg-white/20 backdrop-blur-md";
+
+                    return (
+                      <button key={option.id + currentTarget} onClick={() => handleGuess(option.isCorrect)} disabled={feedback !== null} className={buttonClass}>
+                        {feedback === 'correct' && option.isCorrect && <div className="absolute inset-0 rounded-[2.5rem] border-8 border-green-300 animate-ping opacity-0"></div>}
+                        <span className={`text-[20vmin] md:text-[120px] font-black text-white drop-shadow-[0_6px_6px_rgba(0,0,0,0.4)] leading-none ${!option.isCorrect ? 'scale-x-[-1]' : ''} ${typeof currentTarget === 'string' ? 'pb-2 md:pb-4' : ''}`}>
+                          {option.value}
+                        </span>
+                        {feedback === 'correct' && option.isCorrect && <div className="absolute top-0 left-1/2 -translate-x-1/2 animate-float-up text-5xl md:text-6xl font-black text-yellow-300 z-20 drop-shadow-xl">{isFeverMode ? '+2' : '+1'}</div>}
+                        {feedback === 'wrong' && !option.isCorrect && <div className="absolute top-0 left-1/2 -translate-x-1/2 animate-float-down text-5xl md:text-6xl font-black text-red-500 z-20 drop-shadow-xl">-3</div>}
+                      </button>
+                    );
+                  })}
+                </div>
+              </main>
+            </div>
+          );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
